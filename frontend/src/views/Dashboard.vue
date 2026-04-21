@@ -1,13 +1,15 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { fetchCategories, fetchSummary, fetchTransactions } from '../api/client';
+import { fetchCategories, fetchSummary, fetchTransactions, fetchBudgets, fetchOverBudgetItems } from '../api/client';
 
 const loading = ref(true);
 const err = ref('');
 const summary = ref({ totalIncome: 0, totalExpense: 0, balance: 0 });
 const categories = ref([]);
 const txs = ref([]);
+const budgets = ref([]);
+const overBudgetItems = ref([]);
 
 const incomeCats = computed(() => categories.value.filter((c) => c.appliesTo === 'INCOME'));
 const expenseCats = computed(() => categories.value.filter((c) => c.appliesTo === 'EXPENSE'));
@@ -29,18 +31,27 @@ function money(n) {
   return v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function percent(n) {
+  const v = Number(n || 0);
+  return v.toFixed(2) + '%';
+}
+
 async function load() {
   loading.value = true;
   err.value = '';
   try {
-    const [s, c, t] = await Promise.all([
+    const [s, c, t, b, o] = await Promise.all([
       fetchSummary({}),
       fetchCategories(),
-      fetchTransactions({})
+      fetchTransactions({}),
+      fetchBudgets({}),
+      fetchOverBudgetItems({})
     ]);
     summary.value = s;
     categories.value = c;
     txs.value = t.slice(0, 8);
+    budgets.value = b;
+    overBudgetItems.value = o;
   } catch (e) {
     err.value = String(e.message || e);
   } finally {
@@ -63,6 +74,24 @@ onMounted(load);
 
     <p v-if="err" class="error">{{ err }}</p>
 
+    <div v-if="overBudgetItems.length > 0" class="card" style="margin-top: 14px; border-color: #f5c6cb; background-color: #f8d7da">
+      <div style="font-weight: 700; color: #721c24; margin-bottom: 10px">
+        ⚠️ 超支预警（{{ overBudgetItems.length }} 项）
+      </div>
+      <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px">
+        <div v-for="item in overBudgetItems" :key="item.id" class="row" style="justify-content: space-between; padding: 10px; background: #fff; border-radius: 4px">
+          <div>
+            <div style="font-weight: 600">{{ item.categoryName }}</div>
+            <div class="muted" style="font-size: 12px">预算: ¥{{ money(item.budgetAmount) }}</div>
+          </div>
+          <div class="mono" style="text-align: right">
+            <div style="color: #dc3545; font-weight: 600">超支 ¥{{ money(item.overBudgetAmount) }}</div>
+            <div class="muted" style="font-size: 12px">执行率: {{ percent(item.executionRate) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="grid cols-3" style="margin-top: 14px">
       <div class="card kpi">
         <div class="kpi-label">总收入</div>
@@ -75,9 +104,14 @@ onMounted(load);
         <div class="muted" style="font-size: 12px">支出类：{{ expenseCats.length }} 个分类</div>
       </div>
       <div class="card kpi">
-        <div class="kpi-label">结余（收入 − 支出）</div>
-        <div class="kpi-value mono">¥ {{ money(summary.balance) }}</div>
-        <div class="muted" style="font-size: 12px">近期流水见下方</div>
+        <div class="kpi-label">预算执行情况</div>
+        <div v-if="budgets.length > 0" class="kpi-value mono" :class="overBudgetItems.length > 0 ? 'bad' : 'good'">
+          {{ budgets.length }} 个预算
+        </div>
+        <div v-else class="kpi-value mono muted">暂无预算</div>
+        <div class="muted" style="font-size: 12px">
+          <RouterLink to="/budgets">查看预算管理</RouterLink>
+        </div>
       </div>
     </div>
 

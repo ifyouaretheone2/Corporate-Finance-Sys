@@ -1,9 +1,12 @@
 package com.company.finance.service;
 
+import com.company.finance.dto.BudgetRequest;
+import com.company.finance.dto.BudgetView;
 import com.company.finance.dto.CategoryRequest;
 import com.company.finance.dto.SummaryDto;
 import com.company.finance.dto.TransactionRequest;
 import com.company.finance.dto.TransactionView;
+import com.company.finance.model.Budget;
 import com.company.finance.model.Category;
 import com.company.finance.model.Transaction;
 import com.company.finance.model.TransactionType;
@@ -12,6 +15,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -28,6 +32,7 @@ public class FinanceStore {
 
     private final Map<String, Category> categories = new LinkedHashMap<>();
     private final Map<Long, Transaction> transactions = new LinkedHashMap<>();
+    private final Map<String, Budget> budgets = new LinkedHashMap<>();
     private final AtomicLong idSeq = new AtomicLong(1);
 
     public FinanceStore() {
@@ -191,5 +196,144 @@ public class FinanceStore {
         v.setTitle(t.getTitle());
         v.setRemark(t.getRemark());
         return v;
+    }
+
+    public List<BudgetView> createBudget(BudgetRequest req) {
+        requireExpenseCategory(req.getCategoryId());
+        YearMonth month = YearMonth.parse(req.getMonth());
+        String existingBudgetId = findBudgetByCategoryAndMonth(req.getCategoryId(), month);
+        if (existingBudgetId != null) {
+            throw new IllegalArgumentException("该分类当月已存在预算");
+        }
+
+        Budget budget = new Budget();
+        String id = "budget-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        budget.setId(id);
+        budget.setCategoryId(req.getCategoryId());
+        budget.setMonth(month);
+        budget.setAmount(req.getAmount().setScale(2, RoundingMode.HALF_UP));
+        budgets.put(id, budget);
+
+        return listBudgets(month);
+    }
+
+    public Optional<BudgetView> updateBudget(String id, BudgetRequest req) {
+        Budget existing = budgets.get(id);
+        if (existing == null) {
+            return Optional.empty();
+        }
+
+        requireExpenseCategory(req.getCategoryId());
+        YearMonth month = YearMonth.parse(req.getMonth());
+
+        String existingBudgetId = findBudgetByCategoryAndMonth(req.getCategoryId(), month);
+        if (existingBudgetId != null && !existingBudgetId.equals(id)) {
+            throw new IllegalArgumentException("该分类当月已存在其他预算");
+        }
+
+        existing.setCategoryId(req.getCategoryId());
+        existing.setMonth(month);
+        existing.setAmount(req.getAmount().setScale(2, RoundingMode.HALF_UP));
+
+        return Optional.of(toBudgetView(existing));
+    }
+
+    public boolean deleteBudget(String id) {
+        return budgets.remove(id) != null;
+    }
+
+    public List<BudgetView> listBudgets(YearMonth month) {
+        YearMonth targetMonth = month != null ? month : YearMonth.now();
+        LocalDate from = targetMonth.atDay(1);
+        LocalDate to = targetMonth.atEndOfMonth();
+
+        Map<String, BigDecimal> categoryExpenses = calculateCategoryExpenses(from, to);
+
+        return budgets.values().stream()
+                .filter(b -> b.getMonth().equals(targetMonth))
+                .map(b -> toBudgetView(b, categoryExpenses))
+                .sorted(Comparator.comparing(BudgetView::getCategoryName))
+                .collect(Collectors.toList());
+    }
+
+    public List<BudgetView> getOverBudgetItems(YearMonth month) {
+        return listBudgets(month).stream()
+                .filter(BudgetView::isOverBudget)
+                .collect(Collectors.toList());
+    }
+
+    private String findBudgetByCategoryAndMonth(String categoryId, YearMonth month) {
+        for (Budget b : budgets.values()) {
+            if (b.getCategoryId().equals(categoryId) && b.getMonth().equals(month)) {
+                return b.getId();
+            }
+        }
+        return null;
+    }
+
+    private void requireExpenseCategory(String categoryId) {
+        Category c = categories.get(categoryId);
+        if (c == null) {
+            throw new IllegalArgumentException("分类不存在: " + categoryId);
+        }
+        if (c.getAppliesTo() != TransactionType.EXPENSE) {
+            throw new IllegalArgumentException("只能为支出类分类设置预算");
+        }
+    }
+
+    private Map<String, BigDecimal> calculateCategoryExpenses(LocalDate from, LocalDate to) {
+        Map<String, BigDecimal> categoryExpenses = new LinkedHashMap<>();
+        for (Transaction tx : transactions.values()) {
+            if (tx.getType() != TransactionType.EXPENSE) {
+                continue;
+            }
+            if (from != null && tx.getOccurredOn().isBefore(from)) {
+                continue;
+            }
+            if (to != null && tx.getOccurredOn().isAfter(to)) {
+                continue;
+            }
+            String categoryId = tx.getCategoryId();
+            BigDecimal amount = tx.getAmount();
+            categoryExpenses.put(categoryId, categoryExpenses.getOrDefault(categoryId, BigDecimal.ZERO).add(amount));
+        }
+        return categoryExpenses;
+    }
+
+    private BudgetView toBudgetView(Budget budget) {
+        YearMonth month = budget.getMonth();
+        LocalDate from = month.atDay(1);
+        LocalDate to = month.atEndOfMonth();
+        Map<String, BigDecimal> categoryExpenses = calculateCategoryExpenses(from, to);
+        return toBudgetView(budget, categoryExpenses);
+    }
+
+    private BudgetView toBudgetView(Budget budget, Map<String, BigDecimal> categoryExpenses) {
+        BudgetView view = new BudgetView();
+        view.setId(budget.getId());
+        view.setCategoryId(budget.getCategoryId());
+        Category category = categories.get(budget.getCategoryId());
+        view.setCategoryName(category == null ? "（已删除分类）" : category.getName());
+        view.setMonth(budget.getMonth().toString());
+        view.setBudgetAmount(budget.getAmount());
+
+        BigDecimal actualAmount = categoryExpenses.getOrDefault(budget.getCategoryId(), BigDecimal.ZERO);
+        view.setActualAmount(actualAmount);
+
+        BigDecimal remainingAmount = budget.getAmount().subtract(actualAmount);
+        view.setRemainingAmount(remainingAmount);
+
+        if (budget.getAmount().compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal executionRate = actualAmount.divide(budget.getAmount(), 4, RoundingMode.HALF_UP).multiply(new BigDecimal("100"));
+            view.setExecutionRate(executionRate);
+        } else {
+            view.setExecutionRate(BigDecimal.ZERO);
+        }
+
+        boolean isOverBudget = actualAmount.compareTo(budget.getAmount()) > 0;
+        view.setOverBudget(isOverBudget);
+        view.setOverBudgetAmount(isOverBudget ? actualAmount.subtract(budget.getAmount()) : BigDecimal.ZERO);
+
+        return view;
     }
 }

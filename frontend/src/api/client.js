@@ -53,3 +53,27 @@ export async function updateTransaction(id, body) {
 export async function deleteTransaction(id) {
   await client.delete(`/transactions/${id}`);
 }
+
+export async function fetchBudgets(params) {
+  const { data } = await client.get('/budgets', { params });
+  return data;
+}
+
+export async function fetchOverBudgetItems(params) {
+  const { data } = await client.get('/budgets/overbudget', { params });
+  return data;
+}
+
+export async function createBudget(body) {
+  const { data } = await client.post('/budgets', body);
+  return data;
+}
+
+export async function updateBudget(id, body) {
+  const { data } = await client.put(`/budgets/${id}`, body);
+  return data;
+}
+
+export async function deleteBudget(id) {
+  await client.delete(`/budgets/${id}`);
+}

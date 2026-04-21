@@ -96,6 +96,7 @@ public class FinanceStore {
             return Optional.empty();
         }
         transactions.values().removeIf(tx -> Objects.equals(id, tx.getCategoryId()));
+        budgets.values().removeIf(budget -> Objects.equals(id, budget.getCategoryId()));
         return Optional.of(removed);
     }
 
@@ -251,6 +252,10 @@ public class FinanceStore {
 
         return budgets.values().stream()
                 .filter(b -> b.getMonth().equals(targetMonth))
+                .filter(b -> {
+                    Category category = categories.get(b.getCategoryId());
+                    return category == null || category.getAppliesTo() == TransactionType.EXPENSE;
+                })
                 .map(b -> toBudgetView(b, categoryExpenses))
                 .sorted(Comparator.comparing(BudgetView::getCategoryName))
                 .collect(Collectors.toList());

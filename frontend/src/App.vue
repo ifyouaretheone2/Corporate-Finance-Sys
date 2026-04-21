@@ -17,6 +17,7 @@ import { RouterLink, RouterView } from 'vue-router';
         <RouterLink class="nav-item" to="/">概览</RouterLink>
         <RouterLink class="nav-item" to="/transactions">收支流水</RouterLink>
         <RouterLink class="nav-item" to="/categories">收支分类</RouterLink>
+        <RouterLink class="nav-item" to="/budgets">预算管理</RouterLink>
       </nav>
 
       <div class="sidebar-foot">

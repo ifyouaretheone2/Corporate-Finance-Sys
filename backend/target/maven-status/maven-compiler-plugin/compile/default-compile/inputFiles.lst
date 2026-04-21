@@ -1,0 +1,14 @@
+D:\wuhu\P3\backend\src\main\java\com\company\finance\controller\SummaryController.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\config\WebConfig.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\controller\TransactionController.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\dto\CategoryRequest.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\model\TransactionType.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\service\FinanceStore.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\dto\SummaryDto.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\controller\GlobalExceptionHandler.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\controller\CategoryController.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\model\Transaction.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\model\Category.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\dto\TransactionRequest.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\FinanceApplication.java
+D:\wuhu\P3\backend\src\main\java\com\company\finance\dto\TransactionView.java
